@@ -37,6 +37,12 @@ Nothing here promises a win rate. A tighter target is hit more often than
 a distant one, which is arithmetic; whether that nets out ahead of SMC on
 this account is a question only the trade history can answer, and it has
 not been asked yet.
+
+Measured since (docs/EXPERIMENT_REVERSION.md): as built it does not trade
+at all. It builds candidates readily, but never marks an entry zone, and
+the scorer refuses any setup without one as a hard gate - so nothing it
+finds reaches the risk engine. The profile's `limitation` says so at the
+switch. Making it trade would be a new strategy, to be measured first.
 """
 
 from __future__ import annotations
@@ -58,16 +64,27 @@ PROFILE = StrategyProfile(
     key="reversion",
     name="Sweep reversion",
     description=(
-        "Fades a failed run past a liquidity level, back toward the middle of the range. "
-        "Trades ranging conditions that the SMC mode rejects outright, so it fires far more "
-        "often for a smaller target."
+        "Fades a failed run past a liquidity level, back toward the middle of the range, "
+        "for a smaller target. Aims at the ranging conditions the SMC mode rejects outright."
     ),
     # The build's own floor. Deliberately not lower: a scalp is allowed to
     # aim closer than a swing setup, it is not allowed to escape the limit
     # every trade in this system is held to.
     min_risk_reward=1.5,
-    expected_frequency="several a day across a wide symbol list",
+    # It said "several a day across a wide symbol list". Measured, it is
+    # none - see `limitation`.
+    expected_frequency="no trades as built (see the warning)",
     thesis="price that cannot hold beyond a swept level returns into its range",
+    # Recorded, not repaired. Giving the mode an entry zone, or the scorer
+    # an exception for it, would make it trade for the first time - a new
+    # strategy, unmeasured, which is exactly what the audit exists to stop.
+    # Pinned by test_the_reversion_mode_finds_its_setup_and_the_scorer_refuses_every_one.
+    limitation=(
+        "Cannot trade as built. It never marks an entry zone, and the scorer refuses any "
+        "setup without one, so every candidate it finds is rejected: it took no trade at "
+        "all on 2012-2022 history (docs/EXPERIMENT_REVERSION.md). "
+        "Selecting it means no new trades."
+    ),
 )
 
 
@@ -229,7 +246,9 @@ class ReversionStrategy:
                 # classification the scorer cannot place is not scored on
                 # a guess. `score_floor` stays 0 so the build's B tier
                 # remains this mode's bar: naming the setup honestly must
-                # not silently retune a mode that was working.
+                # not silently retune a mode that was working. (It was not:
+                # with no point of interest, the scorer's entry-zone gate
+                # refuses every candidate - see PROFILE.limitation.)
                 sweep=sweep,
                 structure_event=None,
                 displacement=None,

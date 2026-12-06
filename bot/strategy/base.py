@@ -62,6 +62,13 @@ class StrategyProfile:
     #: Free text: "several a day", "a few a week".
     expected_frequency: str
     thesis: str
+    #: A MEASURED reason this mode cannot do what its description says,
+    #: shown as a warning beside the switch (the dashboard's `note`). That
+    #: is where an operator decides, and a silent week is where they would
+    #: otherwise find out. Display only - nothing reads it to decide
+    #: anything. A limitation stated here must be pinned by a test that
+    #: fails the day it stops being true, so the warning cannot go stale.
+    limitation: str | None = None
 
     def __post_init__(self) -> None:
         if self.min_risk_reward < BUILD_MINIMUM_RISK_REWARD:
@@ -79,6 +86,7 @@ class StrategyProfile:
             "minRiskReward": self.min_risk_reward,
             "expectedFrequency": self.expected_frequency,
             "thesis": self.thesis,
+            "note": self.limitation,
         }
 
 

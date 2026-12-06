@@ -15,6 +15,7 @@ import pytest
 from bot.config import load_config
 from bot.errors import ConfigError
 from bot.marketdata.provider import MarketDataProvider
+from bot.scoring.scorer import SetupScorer
 from bot.strategy import DEFAULT_STRATEGY, available, build, normalise
 from bot.strategy.base import BUILD_MINIMUM_RISK_REWARD, StrategyProfile
 from bot.strategy.reversion import ReversionStrategy
@@ -26,6 +27,7 @@ from fakes import (
     aligned_htf,
     bullish_setup_m15,
     flat_market_m15,
+    series_from_path,
 )
 
 
@@ -168,6 +170,80 @@ def test_reversion_finds_setups_where_smc_finds_none(config):
     # structure", which is precisely the filter it is meant to replace.
     if reversion.candidate is None:
         assert "no confirmed directional structure" not in (reversion.rejection or "")
+
+
+def ranging_market_ending_in_a_sweep(*, swing: int = 6, cycles: int = 10) -> list:
+    """The event this mode exists for, built so the answer is known.
+
+    A range of clean swings 30 pips tall around 1.1000, then one bar that
+    trades 6 pips under the last swing low and closes back inside, near its
+    open: a sell-side sweep, rejected. The H1 that `aligned_htf` builds for
+    a flat M15 leans bullish, so a BUY is not fading a decided trend.
+    """
+
+    low, height, wick, depth = 1.0985, 0.0030, 0.00012, 0.0006
+    step = height / swing
+    path, price = [], low
+    for _ in range(cycles):
+        for sign in (1, -1):
+            for _ in range(swing):
+                close = price + sign * step
+                path.append((price, max(price, close) + wick, min(price, close) - wick, close))
+                price = close
+    swing_low = min(bar[2] for bar in path[-2 * swing:])
+    path.append((price, price + wick, swing_low - depth, price - step * 0.1))
+    return series_from_path(path, timeframe="M15", end=SETUP_END)
+
+
+def test_the_reversion_mode_finds_its_setup_and_the_scorer_refuses_every_one(config):
+    """A known defect, pinned so the warning at the switch cannot go stale.
+
+    The mode never marks an entry zone (`point_of_interest=None`), and the
+    scorer treats a missing entry zone as a hard gate, not a low score. So
+    every candidate it builds is refused before risk is consulted - on
+    2012-2022 history it took no trade at all (docs/EXPERIMENT_REVERSION.md)
+    while the dashboard promised "several a day".
+
+    If this fails because the mode now produces a tradeable setup, that is
+    a strategy change: measure it before it trades, then remove the
+    profile's `limitation` together with this test.
+    """
+
+    broker = broker_with(ranging_market_ending_in_a_sweep())
+    result = ReversionStrategy(config).analyze(
+        "EURUSD", series_for(broker, config), now=SETUP_END
+    )
+
+    # It DOES find the trade it was written to find...
+    candidate = result.candidate
+    assert candidate is not None, result.rejection
+    assert candidate.direction == "BUY"
+    assert candidate.point_of_interest is None
+
+    # ...and the scorer refuses it for the one reason the mode cannot fix.
+    score = SetupScorer(config).score(candidate)
+    assert not score.tradeable
+    assert score.gate is not None and score.gate.startswith("entry_zone is absent")
+
+    # The profile says so, in the field the dashboard renders as a warning.
+    note = ReversionStrategy.profile.as_dict()["note"]
+    assert note and "entry zone" in note
+    assert "several a day" not in ReversionStrategy.profile.expected_frequency
+
+
+def test_the_switch_warns_before_selecting_a_mode_that_cannot_trade(orchestrator):
+    """The warning has to reach the operator, not merely exist in a dataclass.
+
+    The dashboard renders an option's `note` as an amber box beside the
+    switch - the place it was built for: "it will find setups and the
+    floor will reject them" belonged at the switch rather than at the end
+    of a silent week, and so does this.
+    """
+
+    options = {option["key"]: option for option in orchestrator.strategy_status()["options"]}
+    assert "entry zone" in (options["reversion"]["note"] or "")
+    # A mode with no known limitation says nothing, rather than an empty warning.
+    assert options["smc"]["note"] is None
 
 
 # -- the switch -----------------------------------------------------------

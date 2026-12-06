@@ -6,14 +6,14 @@
    {
     "key": "reversion",
     "name": "Sweep reversion",
-    "description": "Fades a failed run past a liquidity level, back toward the middle of the range. Trades ranging conditions that the SMC mode rejects outright, so it fires far more often for a smaller target.",
+    "description": "Fades a failed run past a liquidity level, back toward the middle of the range, for a smaller target. Aims at the ranging conditions the SMC mode rejects outright.",
     "minRiskReward": 1.5,
-    "expectedFrequency": "several a day across a wide symbol list",
+    "expectedFrequency": "no trades as built (see the warning)",
     "thesis": "price that cannot hold beyond a swept level returns into its range",
     "active": false,
     "typicalProfitAtFloorRisk": 150.0,
     "clearsProfitFloor": true,
-    "note": null
+    "note": "Cannot trade as built. It never marks an entry zone, and the scorer refuses any setup without one, so every candidate it finds is rejected: it took no trade at all on 2012-2022 history (docs/EXPERIMENT_REVERSION.md). Selecting it means no new trades."
    },
    {
     "key": "smc",

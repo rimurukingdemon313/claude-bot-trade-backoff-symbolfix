@@ -284,10 +284,16 @@ on held-out data.
 ### Checks behind the numbers
 
 - Every one of the 837 trades was re-derived from the raw CSVs by an
-  independent script that imports nothing from the engine — its own ATR,
-  signal tests, stop/gap/exit logic and R — and every bar was re-checked
-  for an entry, exit or reversal the engine should have taken and did
-  not. **0 discrepancies, 0 missed signals.**
+  independent script that imports nothing from the engine
+  (`scripts/verify_trend_trades.py`) — its own ATR, signal tests,
+  stop/gap/exit logic and R — and every bar was re-checked for an entry,
+  exit or reversal the engine should have taken and did not. **0
+  discrepancies, 0 missed signals.** The verifier was itself tested
+  against three deliberately corrupted reports (one R nudged, one stop
+  moved, one trade deleted) and caught each; the deleted trade exposed a
+  gap in its first version — a trade that began with a reversal could
+  vanish unnoticed — which was closed before the clean result above was
+  re-confirmed.
 - Price scales were derived and printed per symbol (every last close
   matches the real 2022-03-04 market).
 - Warm-up: first trades were C1 2013-02-18, C3 2013-09-11 and C2

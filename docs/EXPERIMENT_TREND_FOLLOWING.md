@@ -212,4 +212,99 @@ symbol, as information. Nothing is chosen from any of these.
 
 ## RESULTS
 
-(Filled in after the run.)
+Run once, on commit 6c0d45d's engine, unchanged:
+`python3 scripts/trend_research.py --data <ejtraderLabs/historical-data>`.
+Twelve instruments, 2,400 daily bars each, 837 trades in all.
+
+### Verdict — pre-registered costs, pooled
+
+| Candidate | Period | Trades | Win | avgR | t | |
+|---|---|---|---|---|---|---|
+| C1 Donchian 55/20 | design | 200 | 22.0% | −0.139 | −0.78 | |
+| | **held-out** | **262** | 24.8% | **−0.290** | **−3.19** | **FAILED** (1), (2), (3) |
+| C2 TSMOM 252 | design | 77 | 27.3% | +0.143 | +0.44 | |
+| | **held-out** | **150** | 20.0% | **−0.376** | **−2.90** | **FAILED** (1), (2) |
+| C3 SMA 50/200 | design | 56 | 21.4% | +0.321 | +0.68 | |
+| | **held-out** | **92** | 25.0% | **−0.298** | **−1.53** | **FAILED** (1), (2) |
+
+**NONE PASSED.** As fixed in advance, no further candidates are added in
+this round, and nothing is implemented in the bot.
+
+This is not the power problem the document warned about. That would have
+been a positive held-out average too small to clear t = 2.39. Instead
+every held-out average is **negative**, and two of the three are
+significantly negative: the rules lost money out of sample, they did not
+merely fail to prove they made it.
+
+### Where the loss comes from
+
+| | design gross | held-out gross | friction | swap |
+|---|---|---|---|---|
+| C1 | +0.024 | −0.122 | ~0.02 | ~0.145 |
+| C2 | +0.587 | −0.042 | ~0.014 | 0.43 / 0.32 |
+| C3 | +0.719 | +0.091 | 0.013 | ~0.38 |
+
+(R per trade, before and after the two cost lines; the net is gross minus
+both.)
+
+- Spread, slippage and commission are small on daily bars (≈0.01–0.02R),
+  as the document expected. Financing is not: a trend trade held for
+  weeks pays about 0.15–0.43R of swap.
+- But the verdict does **not** rest on the swap assumption. With swap set
+  to zero — the sensitivity run — held-out avgR is C1 −0.144 (t −1.46),
+  C2 −0.057 (t −0.39), C3 +0.077 (t +0.33). No candidate would pass
+  without financing either. The gross signal out of sample is roughly
+  nothing.
+- Half a spread per fill instead of a whole one moves every figure by
+  under 0.01R. The reading of "paid at entry and exit" decided nothing.
+
+### The two positive design periods rest on one event
+
+C2 and C3 were both short EURCHF across the SNB's removal of the floor on
+2015-01-15 — C2 from 2014-02-03 (+6.65R), C3 from 2013-11-26 (+13.46R).
+
+| Design avgR | with that trade | without it |
+|---|---|---|
+| C2 | +0.143 (t +0.44) | +0.057 (t +0.18) |
+| C3 | +0.321 (t +0.68) | +0.082 (t +0.20) |
+
+So condition (3), the only one C2 and C3 met, was met largely by one
+trade on one day that the data does not even contain (EURCHF has no bars
+between 2014-12-31 and 2015-01-19). It changes no verdict — both failed
+on the held-out period regardless — and it is recorded so that nobody
+later reads "positive design period" as a strength.
+
+### Held-out by year — no rescuing regime
+
+Held-out avgR by entry year was negative in five of six years for C1 and
+C3, and four of six for C2. No year shows a sustained positive run that a
+filter could claim to isolate, and looking for one now would be choosing
+on held-out data.
+
+### Checks behind the numbers
+
+- Every one of the 837 trades was re-derived from the raw CSVs by an
+  independent script that imports nothing from the engine — its own ATR,
+  signal tests, stop/gap/exit logic and R — and every bar was re-checked
+  for an entry, exit or reversal the engine should have taken and did
+  not. **0 discrepancies, 0 missed signals.**
+- Price scales were derived and printed per symbol (every last close
+  matches the real 2022-03-04 market).
+- Warm-up: first trades were C1 2013-02-18, C3 2013-09-11 and C2
+  2013-12-02. The implementation notes said "end of December 2013" for C2;
+  the first month-end past the lookback was in fact 29 November. A
+  description, not a rule, and it changed nothing.
+
+### What this means
+
+Across this repository there are now four rule families measured on the
+same decade of real prices with fixed costs and a held-out period: SMC on
+M15 (14,594 trades, t = −9.29, no gross edge even at zero cost), and the
+three most-documented daily trend-following rules (all negative out of
+sample). None shows an edge that survives costs, and none shows a gross
+edge worth paying costs for.
+
+The honest consequence for the account is the one rule 8 already
+states: the system has no strategy that has earned the right to risk
+money. NO TRADE is not a failure to find one; on this evidence it is the
+correct output.

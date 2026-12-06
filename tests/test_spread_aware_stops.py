@@ -264,7 +264,10 @@ def test_a_scan_records_a_spread_for_every_symbol_it_looks_at(orchestrator):
     """The recorder has to be wired into the live path, not merely exist."""
 
     orchestrator.startup()
-    orchestrator.scan()
+    # Pinned (rule 10). Unpinned, this read the real clock: every weekend
+    # the scan stood aside for the closed market before reaching a quote,
+    # so the test failed for a reason that had nothing to do with spreads.
+    orchestrator.scan(now=SETUP_END)
     summary = orchestrator.repos.spreads.by_symbol()
     assert summary, "a completed scan stored no spread at all"
     assert all(entry["n"] >= 1 for entry in summary.values())
@@ -280,7 +283,10 @@ def test_a_broker_that_cannot_quote_does_not_break_the_scan(orchestrator, broker
 
     broker.quote = refuse
     orchestrator.startup()
-    result = orchestrator.scan()
+    # Pinned for the same reason, and here it matters more: on a weekend the
+    # unpinned scan never asked for a quote at all, so "nothing recorded"
+    # passed without the refusing broker ever being exercised.
+    result = orchestrator.scan(now=SETUP_END)
     assert result is not None, "a missing quote must not abort the scan"
     assert orchestrator.repos.spreads.by_symbol() == {}, (
         "an unreadable spread must leave no row, not a zero"

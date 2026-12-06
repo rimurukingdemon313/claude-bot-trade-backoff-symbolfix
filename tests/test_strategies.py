@@ -205,6 +205,60 @@ def test_switching_moves_the_risk_floor_without_lowering_any_other_limit(orchest
     assert after.max_open_positions == before.max_open_positions
 
 
+def test_a_switch_never_lowers_a_floor_the_operator_raised(config, broker, repos):
+    """A mode may raise the R:R floor. It may never lower the operator's.
+
+    With RISK_MIN_RR=2.0, every strategy resolution used to replace the
+    configured floor with the mode's own: 1:1.2 under SMC, 1:1.5 under
+    reversion. SMC happened to be saved by its own engine, which reads the
+    configured 2.0 when it builds a target. The reversion mode builds its
+    target at exactly its profile's 1.5R, so an operator who had asked for
+    1:2 got 1:1.5 trades approved, with nothing anywhere saying so.
+    """
+
+    from bot.orchestrator import Orchestrator
+    from bot.risk.engine import AccountRiskState
+    from bot.smc.engine import SmcEngine
+
+    strict = dataclasses.replace(config, risk=dataclasses.replace(config.risk, min_risk_reward=2.0))
+    orchestrator = Orchestrator(
+        config=strict,
+        broker=broker,
+        repositories=repos,
+        market_data=MarketDataProvider(broker, strict),
+    )
+    orchestrator.startup()
+
+    assert orchestrator.strategy_key == "smc"
+    assert orchestrator.risk.limits.min_risk_reward == 2.0, "SMC lowered the operator's 1:2"
+    orchestrator.set_strategy("reversion")
+    assert orchestrator.risk.limits.min_risk_reward == 2.0, "reversion lowered the operator's 1:2"
+    orchestrator.set_strategy("smc")
+    assert orchestrator.risk.limits.min_risk_reward == 2.0, "switching back lowered it"
+
+    # Enforced, not merely recorded: a 1:1.6 trade - above the reversion
+    # mode's own 1:1.5, below the operator's 1:2 - is refused.
+    orchestrator.set_strategy("reversion")
+    base = SmcEngine(config).analyze("EURUSD", series_for(broker, config), now=SETUP_END).candidate
+    assert base is not None
+    reach = 1.6 * base.stop_distance
+    middling = dataclasses.replace(
+        base,
+        take_profit=base.entry + reach if base.direction == "BUY" else base.entry - reach,
+        risk_reward=1.6,
+    )
+    account = AccountRiskState(
+        balance=10_000.0, equity=10_000.0, available_margin=10_000.0, peak_equity=10_000.0,
+        daily_realized_pnl=0.0, open_pnl=0.0, trades_today=0, trades_this_session=0,
+        consecutive_losses=0, open_positions=[],
+    )
+    decision = orchestrator.risk.evaluate(
+        candidate=middling, tier="A", account=account, spec=DEFAULT_SPEC, now=SETUP_END
+    )
+    assert decision.approved is False
+    assert any("below the minimum" in reason for reason in decision.reasons), decision.reasons
+
+
 def test_the_switch_refuses_an_unknown_mode(orchestrator):
     with pytest.raises(ConfigError):
         orchestrator.set_strategy("martingale")

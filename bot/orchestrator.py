@@ -226,16 +226,22 @@ class Orchestrator:
             self._strategy = strategies.build(key, self.config)
             if not self._risk_injected:
                 # The risk engine keeps its authority (project rule 2); it
-                # is simply given the floor that belongs to the mode now
-                # running. Nothing here can raise a limit: the profile sets
-                # min_risk_reward and cannot go below the build minimum,
-                # which StrategyProfile asserts on construction.
+                # is given the floor of the mode now running OR the
+                # operator's, whichever is stricter. A profile can only
+                # tighten: it cannot go below the build minimum, which
+                # StrategyProfile asserts, and it cannot go below a floor
+                # the operator raised. Taking the profile's alone used to
+                # turn RISK_MIN_RR=2.0 into 1.5 the moment reversion was
+                # selected, with nothing saying so.
                 self.risk = RiskEngine(
                     replace(
                         self.config,
                         risk=replace(
                             self.config.risk,
-                            min_risk_reward=self._strategy.profile.min_risk_reward,
+                            min_risk_reward=max(
+                                self.config.risk.min_risk_reward,
+                                self._strategy.profile.min_risk_reward,
+                            ),
                         ),
                     ),
                     self.kill_switch,

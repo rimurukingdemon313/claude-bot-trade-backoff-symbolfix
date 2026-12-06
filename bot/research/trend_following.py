@@ -76,15 +76,21 @@ class Costs:
     swap_atr_per_bar: float = 0.01
 
 
+#: The currencies whose pairs the pre-registration's pip costs describe.
+_FX_CURRENCIES = frozenset({"USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "NZD"})
+
+
 def preregistered_costs(symbol: str) -> Costs:
     """The cost table from the pre-registration, for one instrument."""
 
     symbol = symbol.upper()
-    if symbol.startswith("XAU"):
+    if symbol == "XAUUSD":
         return Costs(spread=0.30, slippage=0.10, commission=0.07)
-    if len(symbol) != 6 or not symbol.isalpha() or symbol.startswith("XAG"):
-        # Only FX and gold were costed in advance. Inventing a cost for
-        # anything else would be a parameter chosen after the fact.
+    if len(symbol) != 6 or symbol[:3] not in _FX_CURRENCIES or symbol[3:] not in _FX_CURRENCIES:
+        # Only currency pairs and gold were costed in advance. Six letters
+        # are not enough to be a currency pair (BTCUSD is not one), and
+        # inventing a cost for anything else would be a parameter chosen
+        # after the fact.
         raise ValueError(f"{symbol!r} has no pre-registered cost; refusing to invent one")
     pip = 0.01 if symbol.endswith("JPY") else 0.0001
     return Costs(spread=0.8 * pip, slippage=0.3 * pip, commission=0.7 * pip)

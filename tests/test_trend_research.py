@@ -130,7 +130,7 @@ def test_preregistered_costs_are_the_documented_table():
     assert eurusd.swap_atr_per_bar == gold.swap_atr_per_bar == 0.01
 
 
-@pytest.mark.parametrize("symbol", ["XAGUSD", "US30", "BTCUSD1", ""])
+@pytest.mark.parametrize("symbol", ["XAGUSD", "US30", "BTCUSD", "ETHUSD", "XAUEUR", ""])
 def test_an_instrument_with_no_preregistered_cost_is_refused_not_guessed(symbol):
     with pytest.raises(ValueError, match="no pre-registered cost"):
         preregistered_costs(symbol)

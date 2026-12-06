@@ -160,6 +160,7 @@ python3 -m bot.backtest --symbol EURUSD --walk-forward --folds 3
 | [PAPER_TRADING.md](docs/PAPER_TRADING.md) | Paper mode, the doctor, and the path to live demo orders |
 | [TESTING.md](docs/TESTING.md) | What is tested and how to extend it |
 | [SECURITY.md](docs/SECURITY.md) | Threat model and hardening |
+| `docs/EXPERIMENT_*.md` | Pre-registered measurements and their results — summarised under [What has been measured](#what-has-been-measured) |
 | [CLAUDE.md](CLAUDE.md) | Permanent project rules for anyone (human or AI) changing this code |
 
 ## The core invariants
@@ -190,3 +191,25 @@ and Monte Carlo analysis exist to *measure* the strategy honestly, including
 labelling small samples as inconclusive. Software correctness is proven by
 tests; strategy quality is a separate, ongoing question that the decision
 journal and performance breakdowns are designed to answer with data.
+
+## What has been measured
+
+Both modes the dashboard can select, and the classic alternative, have
+been measured on the same public decade of real prices
+(ejtraderLabs/historical-data: twelve instruments, 2012-11 → 2022-03),
+with costs fixed and the held-out period chosen before any result was
+seen. Each document was committed before its run; the commit timestamps
+are the evidence.
+
+| What | Document | Result |
+| --- | --- | --- |
+| SMC, the default mode (M15) | [EXPERIMENT_HISTORICAL_EDGE.md](docs/EXPERIMENT_HISTORICAL_EDGE.md) | 14,594 trades, avgR −0.075, t = −9.29. Negative in both periods, and no gross edge even at zero cost |
+| Sweep reversion, the other mode (M15) | [EXPERIMENT_REVERSION.md](docs/EXPERIMENT_REVERSION.md) | No trade at all. Every candidate it builds is refused at scoring because it never marks an entry zone — it cannot trade as built, and the dashboard says so at the switch |
+| Three daily trend rules: Donchian 55/20, 12-month momentum, 50/200 SMA | [EXPERIMENT_TREND_FOLLOWING.md](docs/EXPERIMENT_TREND_FOLLOWING.md) | None passed. All three negative out of sample, two significantly |
+
+**None has shown an edge that survives costs.** These are someone else's
+prices, not this broker's, and a decade of history is not the future in
+either direction. What the results do establish is that nothing here has
+earned the right to risk real money — the case the DEMO guard exists
+for. On this evidence NO TRADE is the correct output, not a failure to
+find one.

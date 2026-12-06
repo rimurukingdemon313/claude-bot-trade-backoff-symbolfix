@@ -129,6 +129,87 @@ account comes after that — never before.
 
 ---
 
+## Implementation notes — fixed before any candidate ran on real prices
+
+Committed together with the engine (`bot/research/trend_following.py`),
+its tests (`tests/test_trend_research.py`) and the runner
+(`scripts/trend_research.py`), and before the runner has been pointed at
+the real dataset. They settle what the text above leaves open. None of
+them changes a candidate, a parameter, a cost figure or the pass rule.
+
+**Costs.**
+- "Spread (paid at entry and exit)" is read literally: the full quoted
+  spread on **every** fill, entry and exit. That charges about one spread
+  more per round trip than a broker would, which is the conservative
+  reading. Half a spread per fill is printed as a sensitivity and is not
+  the verdict.
+- Slippage: on every fill, adverse, including stops and gap fills.
+- Commission: once per round trip.
+- Swap: 1% of the trade's own ATR (taken at the signal bar) for every
+  daily rollover the position is held through, which is the exit bar's
+  index minus the entry bar's. A trade opened and stopped on the same bar
+  pays none. Charged against longs and shorts alike.
+
+**R.** The move from the entry fill to the exit fill, minus commission and
+swap, divided by the planned risk: stop multiple × ATR(20) at the signal
+bar. The stop is placed from the raw open the entry fills at. A stopped
+trade therefore loses a little more than 1R, and a gap through the stop
+loses more.
+
+**ATR(20)** is the repository's own `atr_series`: the simple mean of the
+last twenty true ranges, the same one the SMC engine uses.
+
+**Order of events inside a bar:** a gap through a carried stop at the open,
+then the fill of whatever the previous close decided, then the intrabar
+stop, then the close's decision for the next open. So a bar that touches
+the stop and would also trigger the exit resolves as the stop, as written.
+
+**End of data.** A position still open at the last bar (2022-03-04) is
+closed at that close, paying exit costs, labelled END_OF_DATA, and
+counted. Dropping it would quietly remove the long-running trades this
+family depends on; keeping it marks them where the data ends.
+
+**C1.** A close beyond the opposite 55-bar extreme is both an exit (it is
+also beyond the 20-bar channel) and an entry, so it reverses the
+position. A fresh breakout in the direction already held is ignored.
+
+**C2.** "The month's last bar" is the last trading bar of each calendar
+month in the data's own calendar. Knowing that a bar is the last of its
+month is calendar knowledge, available in advance in real time; no price
+after the signal bar is read. A position stopped mid-month waits flat for
+the next month-end. A 252-bar return of exactly zero means flat.
+
+**C3.** "Enter on the cross" means only on a cross bar: nothing is entered
+at the start of the data just because the fast average is already above
+the slow one, and after a stop the rule waits for the next cross.
+
+**Data.** ejtraderLabs/historical-data daily bars, twelve instruments,
+2,400 bars each, 2012-11/12 → 2022-03-04, Monday to Friday only, no
+duplicates, no inconsistent bars. One gap matters: **EURCHF has no bars
+between 2014-12-31 and 2015-01-19**, which spans the Swiss National Bank
+removing its floor on 2015-01-15. A position held across it is treated by
+the gap rule (filled at the 2015-01-19 open). This lies in the design
+period. The runner prints every EURCHF position open across that date and
+the design result with and without it; if condition (3) depends on that
+one event, the report says so.
+
+**Warm-up.** Each rule's first possible signal is after its own lookback
+— C1 about March 2013, C3 about September 2013, C2 at the end of December
+2013 — so the design period is roughly three to four years and the
+held-out period five years and two months.
+
+**Prices** are scaled from the files' integer points with the same guard
+the offline SMC backtest uses, which refuses an ambiguous scale rather
+than guessing, and the scale and last close are printed on every run.
+
+**What the runner reports besides the verdict:** exit reasons, holding
+times and the gross / friction / swap decomposition of mean R per
+candidate; per-symbol results for the DESIGN period only; and, only for a
+candidate that has already passed the pooled rule, its held-out result per
+symbol, as information. Nothing is chosen from any of these.
+
+---
+
 ## RESULTS
 
 (Filled in after the run.)

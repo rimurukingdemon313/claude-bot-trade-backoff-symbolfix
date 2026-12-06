@@ -79,6 +79,39 @@ def test_analysis_on_bar_i_cannot_see_bar_i_plus_one(config):
         assert truncated_swings == full_swings
 
 
+def test_the_backtester_measures_the_strategy_it_is_named_and_refuses_an_unknown_one(config):
+    """Rule 14 for the harness: no silent substitution of the default."""
+
+    from bot.errors import ConfigError
+    from bot.strategy.reversion import ReversionStrategy
+    from bot.strategy.smc_strategy import SmcStrategy
+
+    assert isinstance(Backtester(config, DEFAULT_SPEC).strategy, SmcStrategy)
+    assert isinstance(Backtester(config, DEFAULT_SPEC, strategy="reversion").strategy, ReversionStrategy)
+    with pytest.raises(ConfigError, match="unknown strategy"):
+        Backtester(config, DEFAULT_SPEC, strategy="smcc")
+
+
+def test_only_the_proposer_changes_with_the_strategy(config):
+    """Same data, same harness, two strategies: each refuses for its OWN
+    reasons, and the reversion mode's candidates reach the same scorer the
+    SMC ones do. Nothing is mocked — both run end to end.
+    """
+
+    m15 = long_series(600)
+    h1 = aligned_htf(m15, timeframe="H1", count=200)
+    smc = Backtester(config, DEFAULT_SPEC).run(m15, h1, warmup=150)
+    reversion = Backtester(config, DEFAULT_SPEC, strategy="reversion").run(m15, h1, warmup=150)
+
+    assert any("liquidity sweep" in reason for reason in reversion.setups_rejected)
+    assert not any("liquidity sweep" in reason for reason in smc.setups_rejected)
+    # "below tier" is counted only AFTER a candidate was proposed and scored:
+    # the reversion mode's proposals are judged by the same scorer.
+    assert reversion.setups_rejected.get("below tier", 0) > 0
+    assert all(trade.strategy == "reversion" for trade in reversion.trades)
+    assert all(trade.strategy == "smc" for trade in smc.trades)
+
+
 def test_a_backtest_runs_and_reports_honest_statistics(config):
     m15 = long_series(600)
     h1 = aligned_htf(m15, timeframe="H1", count=200)
@@ -328,7 +361,8 @@ def test_the_backtester_shows_the_engine_exactly_the_live_window(config):
 
     tester = Backtester(config, DEFAULT_SPEC)
     seen: list[tuple[int, int, object, object]] = []
-    real_analyze = tester.smc.analyze
+    # The strategy is what the harness hands the series to (SMC by default).
+    real_analyze = tester.strategy.analyze
 
     def spy(symbol, series, **kwargs):
         seen.append(
@@ -341,7 +375,7 @@ def test_the_backtester_shows_the_engine_exactly_the_live_window(config):
         )
         return real_analyze(symbol, series, **kwargs)
 
-    tester.smc.analyze = spy
+    tester.strategy.analyze = spy
     tester.run(m15, h1, warmup=120, step=25)
 
     assert seen, "the engine was never consulted"

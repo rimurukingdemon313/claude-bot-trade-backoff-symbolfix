@@ -38,7 +38,7 @@ from ..risk.sizing import (
     expected_profit,
 )
 from ..scoring.scorer import SetupScorer
-from ..smc.engine import SmcEngine
+from .. import strategy as strategies
 from ..smc.sessions import is_forex_weekend
 
 
@@ -73,6 +73,9 @@ class SimulatedTrade:
     partial_taken: bool = False
     #: Management steps applied, for the record.
     managed: tuple[str, ...] = ()
+    #: Which strategy PROPOSED the trade. Two modes with different targets
+    #: and frequencies must never be averaged into one number (rule 14).
+    strategy: str = "smc"
     #: Value of one unit of the QUOTE currency in the ACCOUNT currency.
     #:
     #: Carried on the trade because P/L needs it and the sizer already
@@ -118,6 +121,7 @@ class SimulatedTrade:
             "projectedTarget": self.projected_target,
             "setupGrade": self.setup_grade,
             "setupScore": self.setup_score,
+            "strategy": self.strategy,
             "exitTime": self.exit_time.isoformat() if self.exit_time else None,
             "exitPrice": round(self.exit_price, 6) if self.exit_price else None,
             "pnl": round(self.pnl, 2) if self.pnl is not None else None,
@@ -211,6 +215,7 @@ class Backtester:
         starting_balance: float = 10_000.0,
         rate_lookup: RateLookup | None = None,
         halt_on_max_drawdown: bool = True,
+        strategy: str | None = None,
     ) -> None:
         self.config = config
         self.spec = spec
@@ -241,7 +246,15 @@ class Backtester:
         #: currency while reporting twelve. Leaving it None keeps that
         #: behaviour, and now it is a choice rather than an oversight.
         self.rate_lookup = rate_lookup
-        self.smc = SmcEngine(config)
+        #: Which strategy PROPOSES, resolved by name through the same
+        #: registry the orchestrator uses: an unknown name is refused, never
+        #: silently replaced by the default (rule 14), and the harness can
+        #: only measure a strategy the bot can actually run. Everything that
+        #: DISPOSES - the scorer, the risk engine, the reward objective, the
+        #: spread guard and the fill model - is the same code whichever it
+        #: is. Omitted, it is the default, SMC, exactly as before.
+        self.strategy_key = strategies.normalise(strategy)
+        self.strategy = strategies.build(self.strategy_key, config)
         self.scorer = SetupScorer(config)
         self.risk = RiskEngine(config)
 
@@ -370,7 +383,7 @@ class Backtester:
         # is padded by. Handing the strategy a different number here than
         # the one the simulation costs would measure a bot that does not
         # exist.
-        analysis = self.smc.analyze(
+        analysis = self.strategy.analyze(
             self.spec.symbol, series, now=cutoff, spread=self._modelled_spread()
         )
         if analysis.candidate is None:
@@ -491,6 +504,7 @@ class Backtester:
                     (candidate.liquidity_target or {}).get("projected")
                 ),
                 conversion_rate=size.conversion_rate,
+                strategy=self.strategy_key,
             ),
             "",
         )

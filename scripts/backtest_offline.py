@@ -387,6 +387,11 @@ def main(argv: list[str] | None = None) -> int:
         help="do not stop at the max-drawdown limit; report where it WOULD have stopped",
     )
     parser.add_argument("--json", default="", help="write the full report here")
+    parser.add_argument(
+        "--strategy",
+        default="smc",
+        help="which registered strategy proposes (smc, reversion); unknown names are refused",
+    )
     args = parser.parse_args(argv)
 
     root = Path(args.data)
@@ -413,7 +418,7 @@ def main(argv: list[str] | None = None) -> int:
     print("Data source : ejtraderLabs/historical-data (public, ~10y, ends 2022)")
     print("NOT this broker's prices. Evidence about strategy shape, not this")
     print("account's P/L. No parameter was tuned to these results.")
-    print(f"Engine      : SmcEngine + SetupScorer + RiskEngine, unmodified")
+    print(f"Engine      : strategy '{args.strategy}' + SetupScorer + RiskEngine, unmodified")
     print(f"Costs       : spread {args.spread_points}pts, slip {args.slippage_points}pts, "
           f"commission ${args.commission}/lot")
     if args.measure_edge:
@@ -454,9 +459,11 @@ def main(argv: list[str] | None = None) -> int:
             starting_balance=args.balance,
             rate_lookup=rate_lookup,
             halt_on_max_drawdown=not args.measure_edge,
+            strategy=args.strategy,
         )
         result = tester.run(m15, h1, warmup=args.warmup, step=args.step)
         entry = report(symbol, result, halt_limit=config.risk.max_drawdown_pct)
+        entry["strategy"] = tester.strategy_key
         reports.append(entry)
 
         print(f"{'':8} trades={entry['trades']:<5} "

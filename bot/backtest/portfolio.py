@@ -69,8 +69,11 @@ class PortfolioBacktester:
         costs: BacktestCosts | None = None,
         starting_balance: float = 10_000.0,
         rate_lookup: Any | None = None,
+        strategy: str | None = None,
     ) -> None:
         self.config = config
+        #: Passed through to every symbol's Backtester; see its docstring.
+        self.strategy = strategy
         self.costs = costs or BacktestCosts()
         self.starting_balance = starting_balance
         #: Needed for crosses; see `Backtester.rate_lookup`. A portfolio
@@ -92,6 +95,7 @@ class PortfolioBacktester:
             costs=self.costs,
             starting_balance=self.starting_balance,
             rate_lookup=self.rate_lookup,
+            strategy=self.strategy,
         )
 
     # -- the run ---------------------------------------------------------
